@@ -60,6 +60,17 @@ jobs:
       - name: Cache dependencies
         uses: Swatinem/rust-cache@v2
 
+      - name: Install sqlx-cli
+        run: cargo install sqlx-cli --no-default-features --features rustls,sqlite
+
+      - name: Prepare test database
+        env:
+          DATABASE_URL: sqlite://db/payment_sync_test.db
+        run: |
+          mkdir -p db
+          sqlx database create
+          sqlx migrate run --source db/migrations
+
       - name: Run tests
         env:
           DATABASE_URL: sqlite://db/payment_sync_test.db
@@ -71,4 +82,5 @@ jobs:
           API_PAYLOAD_ENCRYPTION_ENABLED: false
           API_GATEWAY_KEY: api_gateway_key
         run: cargo test
+
 
