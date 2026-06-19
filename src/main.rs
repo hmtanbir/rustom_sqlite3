@@ -3,11 +3,11 @@
 use anyhow::Context;
 use std::sync::Arc;
 
-use rustom::app_state;
-use rustom::config;
-use rustom::config::routes;
-use rustom::infrastructure;
-use rustom::services;
+use banglapay::app_state;
+use banglapay::config;
+use banglapay::config::routes;
+use banglapay::infrastructure;
+use banglapay::services;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -19,12 +19,12 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-                tracing_subscriber::EnvFilter::new("info,rustom=debug,tower_http=debug")
+                tracing_subscriber::EnvFilter::new("info,banglapay=debug,tower_http=debug")
             }),
         )
         .init();
 
-    tracing::info!("Starting Rustom API boilerplate template...");
+    tracing::info!("Starting banglapay API boilerplate template...");
 
     // 3. Initialize Postgres connection pool (runs migrations inside)
     let db = infrastructure::init_db(&config)
@@ -65,7 +65,7 @@ async fn main() -> anyhow::Result<()> {
         .await
         .with_context(|| format!("Failed to bind to server address: {}", addr))?;
 
-    tracing::info!("Rustom API server running on http://{}", addr);
+    tracing::info!("banglapay API server running on http://{}", addr);
     tracing::info!(
         "Swagger documentation available at http://{}/api-docs",
         addr

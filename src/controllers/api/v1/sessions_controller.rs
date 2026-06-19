@@ -24,9 +24,12 @@ pub async fn create(
 ) -> Result<Json<Value>, AppError> {
     let payload = payload_wrapper.into_inner();
 
-    if payload.email.trim().is_empty() || payload.password.trim().is_empty() {
+    let email_empty = payload.email.as_deref().unwrap_or("").trim().is_empty();
+    let phone_empty = payload.phone.as_deref().unwrap_or("").trim().is_empty();
+
+    if (email_empty && phone_empty) || payload.password.trim().is_empty() {
         return Err(AppError::InvalidInput(
-            "invalid email or password".to_string(),
+            "invalid email/phone or password".to_string(),
         ));
     }
 

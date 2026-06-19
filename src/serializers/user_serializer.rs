@@ -10,6 +10,7 @@ pub struct UserSerializer {
     pub id: Uuid,
     pub name: String,
     pub email: String,
+    pub phone: Option<String>,
     #[schema(example = "user")]
     pub role: String,
     #[schema(example = "active")]
@@ -37,6 +38,7 @@ impl From<User> for UserSerializer {
             id: user.id,
             name: user.name,
             email: user.email,
+            phone: user.phone,
             role: role_str,
             status: status_str,
             created_at: user.created_at,

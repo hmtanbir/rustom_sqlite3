@@ -35,7 +35,7 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: rustom_test
+          POSTGRES_DB: banglapay_test
         ports:
           - 5432:5432
         options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=3
@@ -75,14 +75,14 @@ jobs:
 
       - name: Prepare test database
         env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/rustom_test
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/banglapay_test
         run: |
           sqlx database create
           sqlx migrate run --source db/migrations
 
       - name: Run tests
         env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/rustom_test
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/banglapay_test
           HOST: 0.0.0.0
           PORT: 3000
           REDIS_URL: redis://localhost:6379/0

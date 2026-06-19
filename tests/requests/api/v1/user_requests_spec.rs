@@ -6,7 +6,7 @@ use axum::{
 };
 use chrono::{Duration, Utc};
 use jsonwebtoken::{EncodingKey, Header, encode};
-use rustom::models::user::Claims;
+use banglapay::models::user::Claims;
 use serde_json::{Value, json};
 use tower::Service;
 
@@ -71,12 +71,13 @@ async fn test_get_me_authenticated() {
     let email = format!("me_{}@example.com", user_id);
     let password_hash = "$argon2id$v=19$m=19456,t=2,p=1$mIk38++6ZCEyzKo+edgXEw$/h0anRjDkzS46suJM6/P3+DySS3qp1+6jXtNjd6UMTs";
 
+    let user_id_str = user_id.to_string();
     sqlx::query!(
         r#"
         INSERT INTO users (id, name, email, password_digest, role, status)
         VALUES ($1, 'Me User', $2, $3, 1, 1)
         "#,
-        user_id,
+        user_id_str,
         email,
         password_hash
     )
@@ -161,12 +162,13 @@ async fn test_user_registration_duplicate_email() {
     // Seed the first user
     let user_id = uuid::Uuid::new_v4();
     let password_hash = "$argon2id$v=19$m=19456,t=2,p=1$mIk38++6ZCEyzKo+edgXEw$/h0anRjDkzS46suJM6/P3+DySS3qp1+6jXtNjd6UMTs";
+    let user_id_str = user_id.to_string();
     sqlx::query!(
         r#"
         INSERT INTO users (id, name, email, password_digest, role, status)
         VALUES ($1, 'Existing User', $2, $3, 1, 1)
         "#,
-        user_id,
+        user_id_str,
         email,
         password_hash
     )
@@ -252,12 +254,13 @@ async fn test_delete_user_as_admin_vs_standard_user() {
     let target_user_id = uuid::Uuid::new_v4();
     let email = format!("target_{}@example.com", target_user_id);
     let password_hash = "$argon2id$v=19$m=19456,t=2,p=1$mIk38++6ZCEyzKo+edgXEw$/h0anRjDkzS46suJM6/P3+DySS3qp1+6jXtNjd6UMTs";
+    let target_user_id_str = target_user_id.to_string();
     sqlx::query!(
         r#"
         INSERT INTO users (id, name, email, password_digest, role, status)
         VALUES ($1, 'Target User', $2, $3, 1, 1)
         "#,
-        target_user_id,
+        target_user_id_str,
         email,
         password_hash
     )
@@ -307,12 +310,13 @@ async fn test_update_user_password() {
     let email = format!("update_pwd_{}@example.com", user_id);
     let initial_hash = "$argon2id$v=19$m=19456,t=2,p=1$mIk38++6ZCEyzKo+edgXEw$/h0anRjDkzS46suJM6/P3+DySS3qp1+6jXtNjd6UMTs"; // for "password"
 
+    let user_id_str = user_id.to_string();
     sqlx::query!(
         r#"
         INSERT INTO users (id, name, email, password_digest, role, status)
         VALUES ($1, 'Update Password User', $2, $3, 1, 1)
         "#,
-        user_id,
+        user_id_str,
         email,
         initial_hash
     )
@@ -343,7 +347,7 @@ async fn test_update_user_password() {
     assert_eq!(response.status(), StatusCode::OK);
 
     // Verify the password digest has changed in the database
-    let updated_user = sqlx::query!("SELECT password_digest FROM users WHERE id = $1", user_id)
+    let updated_user = sqlx::query!("SELECT password_digest FROM users WHERE id = $1", user_id_str)
         .fetch_one(&db)
         .await
         .unwrap();
@@ -361,12 +365,13 @@ async fn test_admin_can_restore_deleted_user() {
     let email = format!("deleted_user_{}@example.com", user_id);
     let password_hash = "$argon2id$v=19$m=19456,t=2,p=1$mIk38++6ZCEyzKo+edgXEw$/h0anRjDkzS46suJM6/P3+DySS3qp1+6jXtNjd6UMTs";
 
+    let user_id_str = user_id.to_string();
     sqlx::query!(
         r#"
         INSERT INTO users (id, name, email, password_digest, role, status, deleted_at)
-        VALUES ($1, 'Deleted User', $2, $3, 1, 1, NOW())
+        VALUES ($1, 'Deleted User', $2, $3, 1, 1, CURRENT_TIMESTAMP)
         "#,
-        user_id,
+        user_id_str,
         email,
         password_hash
     )
@@ -399,7 +404,7 @@ async fn test_admin_can_restore_deleted_user() {
     assert_eq!(response.status(), StatusCode::OK);
 
     // Verify it is null in database
-    let user_db = sqlx::query!("SELECT deleted_at FROM users WHERE id = $1", user_id)
+    let user_db = sqlx::query!("SELECT deleted_at FROM users WHERE id = $1", user_id_str)
         .fetch_one(&db)
         .await
         .unwrap();
@@ -417,12 +422,13 @@ async fn test_non_admin_cannot_update_deleted_at() {
     let email = format!("user_to_check_{}@example.com", user_id);
     let password_hash = "$argon2id$v=19$m=19456,t=2,p=1$mIk38++6ZCEyzKo+edgXEw$/h0anRjDkzS46suJM6/P3+DySS3qp1+6jXtNjd6UMTs";
 
+    let user_id_str = user_id.to_string();
     sqlx::query!(
         r#"
         INSERT INTO users (id, name, email, password_digest, role, status, deleted_at)
-        VALUES ($1, 'Test User', $2, $3, 1, 1, NOW())
+        VALUES ($1, 'Test User', $2, $3, 1, 1, CURRENT_TIMESTAMP)
         "#,
-        user_id,
+        user_id_str,
         email,
         password_hash
     )

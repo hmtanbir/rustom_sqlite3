@@ -4,7 +4,7 @@ use argon2::{
 };
 use chrono::Utc;
 use jsonwebtoken::{EncodingKey, Header, encode};
-use sqlx::PgPool;
+use sqlx::SqlitePool;
 use uuid::Uuid;
 
 use crate::config::AppConfig;
@@ -18,18 +18,18 @@ use crate::services::cache::DynCacheService;
 
 #[derive(Clone)]
 pub struct UserService {
-    db: PgPool,
+    db: SqlitePool,
     cache: DynCacheService,
     config: AppConfig,
 }
 
 impl UserService {
-    pub fn new(db: PgPool, cache: DynCacheService, config: AppConfig) -> Self {
+    pub fn new(db: SqlitePool, cache: DynCacheService, config: AppConfig) -> Self {
         Self { db, cache, config }
     }
 
     pub async fn register(&self, dto: UserRegisterRequestDto) -> Result<UserSerializer, AppError> {
-        let existing = sqlx::query_as::<_, User>("SELECT * FROM users WHERE email = $1")
+        let existing = sqlx::query_as::<_, User>("SELECT * FROM users WHERE email = ?")
             .bind(&dto.email)
             .fetch_optional(&self.db)
             .await?;
@@ -40,6 +40,19 @@ impl UserService {
             ));
         }
 
+        if let Some(ref phone) = dto.phone {
+            let existing_phone = sqlx::query_as::<_, User>("SELECT * FROM users WHERE phone = ?")
+                .bind(phone)
+                .fetch_optional(&self.db)
+                .await?;
+
+            if existing_phone.is_some() {
+                return Err(AppError::Conflict(
+                    "Phone number is already registered".to_string(),
+                ));
+            }
+        }
+
         let salt = SaltString::generate(&mut OsRng);
         let argon2 = Argon2::default();
         let password_digest = argon2
@@ -47,23 +60,21 @@ impl UserService {
             .map_err(|e| AppError::Authentication(format!("Password hashing failure: {}", e)))?
             .to_string();
 
-        let mut tx = self.db.begin().await?;
         let user = sqlx::query_as::<_, User>(
             r#"
-            INSERT INTO users (name, email, password_digest, role, status)
-            VALUES ($1, $2, $3, $4, $5)
+            INSERT INTO users (name, email, phone, password_digest, role, status)
+            VALUES (?, ?, ?, ?, ?, ?)
             RETURNING *
             "#,
         )
         .bind(&dto.name)
         .bind(&dto.email)
+        .bind(&dto.phone)
         .bind(&password_digest)
         .bind(dto.role.unwrap_or(1))
         .bind(dto.status.unwrap_or(1))
-        .fetch_one(&mut *tx)
+        .fetch_one(&self.db)
         .await?;
-
-        tx.commit().await?;
 
         self.invalidate_users_index().await;
 
@@ -71,10 +82,19 @@ impl UserService {
     }
 
     pub async fn login(&self, dto: UserLoginRequestDto) -> Result<UserLoginResponseDto, AppError> {
-        let user_result = sqlx::query_as::<_, User>("SELECT * FROM users WHERE email = $1")
-            .bind(&dto.email)
-            .fetch_optional(&self.db)
-            .await?;
+        let user_result = if let Some(ref email) = dto.email {
+            sqlx::query_as::<_, User>("SELECT * FROM users WHERE email = ?")
+                .bind(email)
+                .fetch_optional(&self.db)
+                .await?
+        } else if let Some(ref phone) = dto.phone {
+            sqlx::query_as::<_, User>("SELECT * FROM users WHERE phone = ?")
+                .bind(phone)
+                .fetch_optional(&self.db)
+                .await?
+        } else {
+            None
+        };
 
         let (user, is_valid) = match user_result {
             Some(u) => {
@@ -99,7 +119,7 @@ impl UserService {
 
         if !is_valid || user.is_none() {
             return Err(AppError::Authentication(
-                "Invalid email or password".to_string(),
+                "Invalid email/phone or password".to_string(),
             ));
         }
 
@@ -131,6 +151,17 @@ impl UserService {
             &EncodingKey::from_secret(self.config.jwt_secret.as_bytes()),
         )
         .map_err(|e| AppError::Authentication(format!("Token signing failure: {}", e)))?;
+
+        // Store the generated token in user's api_token column
+        sqlx::query("UPDATE users SET api_token = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+            .bind(&token)
+            .bind(user.id.to_string())
+            .execute(&self.db)
+            .await?;
+
+        // Invalidate the user profile cache
+        let cache_key = format!("user:profile:{}", user.id);
+        let _ = self.cache.delete(&cache_key).await;
 
         Ok(UserLoginResponseDto { token })
     }
@@ -179,12 +210,9 @@ impl UserService {
             count_query.push_str(" AND deleted_at IS NULL");
         }
 
-        let mut bind_params = 1;
-
         if role_filter.is_some() {
-            query.push_str(&format!(" AND role = ${}", bind_params));
-            count_query.push_str(&format!(" AND role = ${}", bind_params));
-            bind_params += 1;
+            query.push_str(" AND role = ?");
+            count_query.push_str(" AND role = ?");
         }
 
         let mut count_q = sqlx::query_as::<_, (i64,)>(&count_query);
@@ -200,11 +228,7 @@ impl UserService {
             (total_count as f32 / params.get_per_page() as f32).ceil() as u32
         };
 
-        query.push_str(&format!(
-            " ORDER BY created_at DESC LIMIT ${} OFFSET ${}",
-            bind_params,
-            bind_params + 1
-        ));
+        query.push_str(" ORDER BY created_at DESC LIMIT ? OFFSET ?");
 
         let mut users_q = sqlx::query_as::<_, User>(&query);
         if let Some(r) = role_filter {
@@ -256,8 +280,8 @@ impl UserService {
             return Ok(cached_user);
         }
 
-        let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1")
-            .bind(user_id)
+        let user = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = ?")
+            .bind(user_id.to_string())
             .fetch_optional(&self.db)
             .await?
             .ok_or_else(|| AppError::NotFound("User not found".to_string()))?;
@@ -276,7 +300,7 @@ impl UserService {
     }
 
     pub async fn create_user(&self, dto: UserCreateRequestDto) -> Result<UserSerializer, AppError> {
-        let existing = sqlx::query_as::<_, User>("SELECT * FROM users WHERE email = $1")
+        let existing = sqlx::query_as::<_, User>("SELECT * FROM users WHERE email = ?")
             .bind(&dto.email)
             .fetch_optional(&self.db)
             .await?;
@@ -287,29 +311,40 @@ impl UserService {
             ));
         }
 
+        if let Some(ref phone) = dto.phone {
+            let existing_phone = sqlx::query_as::<_, User>("SELECT * FROM users WHERE phone = ?")
+                .bind(phone)
+                .fetch_optional(&self.db)
+                .await?;
+
+            if existing_phone.is_some() {
+                return Err(AppError::Conflict(
+                    "Phone number is already registered".to_string(),
+                ));
+            }
+        }
+
         let salt = SaltString::generate(&mut OsRng);
         let password_digest = Argon2::default()
             .hash_password(dto.password.as_bytes(), &salt)
             .map_err(|e| AppError::Authentication(format!("Hashing error: {}", e)))?
             .to_string();
 
-        let mut tx = self.db.begin().await?;
         let user = sqlx::query_as::<_, User>(
             r#"
-            INSERT INTO users (name, email, password_digest, role, status)
-            VALUES ($1, $2, $3, $4, $5)
+            INSERT INTO users (name, email, phone, password_digest, role, status)
+            VALUES (?, ?, ?, ?, ?, ?)
             RETURNING *
             "#,
         )
         .bind(&dto.name)
         .bind(&dto.email)
+        .bind(&dto.phone)
         .bind(&password_digest)
         .bind(dto.role.unwrap_or(1))
         .bind(dto.status.unwrap_or(1))
-        .fetch_one(&mut *tx)
+        .fetch_one(&self.db)
         .await?;
-
-        tx.commit().await?;
 
         self.invalidate_users_index().await;
 
@@ -321,16 +356,28 @@ impl UserService {
         user_id: Uuid,
         dto: UserUpdateRequestDto,
     ) -> Result<UserSerializer, AppError> {
-        let mut tx = self.db.begin().await?;
-
-        let existing = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1 FOR UPDATE")
-            .bind(user_id)
-            .fetch_optional(&mut *tx)
+        let existing = sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = ?")
+            .bind(user_id.to_string())
+            .fetch_optional(&self.db)
             .await?
             .ok_or_else(|| AppError::NotFound("User not found".to_string()))?;
 
         if existing.deleted_at.is_some() && dto.deleted_at != Some(None) {
             return Err(AppError::NotFound("User not found".to_string()));
+        }
+
+        if let Some(ref phone) = dto.phone {
+            let existing_phone = sqlx::query_as::<_, User>("SELECT * FROM users WHERE phone = ? AND id != ?")
+                .bind(phone)
+                .bind(user_id.to_string())
+                .fetch_optional(&self.db)
+                .await?;
+
+            if existing_phone.is_some() {
+                return Err(AppError::Conflict(
+                    "Phone number is already registered".to_string(),
+                ));
+            }
         }
 
         let password_digest = if let Some(ref pwd) = dto.password {
@@ -354,29 +401,29 @@ impl UserService {
         let user = sqlx::query_as::<_, User>(
             r#"
             UPDATE users
-            SET name = COALESCE($1, name),
-                email = COALESCE($2, email),
-                role = COALESCE($3, role),
-                status = COALESCE($4, status),
-                password_digest = COALESCE($5, password_digest),
-                deleted_at = CASE WHEN $6 THEN $7 ELSE deleted_at END,
-                updated_at = NOW()
-            WHERE id = $8
+            SET name = COALESCE(?, name),
+                email = COALESCE(?, email),
+                phone = COALESCE(?, phone),
+                role = COALESCE(?, role),
+                status = COALESCE(?, status),
+                password_digest = COALESCE(?, password_digest),
+                deleted_at = CASE WHEN ? THEN ? ELSE deleted_at END,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
             RETURNING *
             "#,
         )
         .bind(&dto.name)
         .bind(&dto.email)
+        .bind(&dto.phone)
         .bind(dto.role)
         .bind(dto.status)
         .bind(&password_digest)
         .bind(has_deleted_at)
         .bind(deleted_at_val)
-        .bind(user_id)
-        .fetch_one(&mut *tx)
+        .bind(user_id.to_string())
+        .fetch_one(&self.db)
         .await?;
-
-        tx.commit().await?;
 
         let cache_key = format!("user:profile:{}", user_id);
         let _ = self.cache.delete(&cache_key).await;
@@ -399,18 +446,14 @@ impl UserService {
     }
 
     pub async fn soft_delete_user(&self, user_id: Uuid) -> Result<(), AppError> {
-        let mut tx = self.db.begin().await?;
-
-        let result = sqlx::query("UPDATE users SET deleted_at = NOW() WHERE id = $1")
-            .bind(user_id)
-            .execute(&mut *tx)
+        let result = sqlx::query("UPDATE users SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?")
+            .bind(user_id.to_string())
+            .execute(&self.db)
             .await?;
 
         if result.rows_affected() == 0 {
             return Err(AppError::NotFound("User not found".to_string()));
         }
-
-        tx.commit().await?;
 
         let cache_key = format!("user:profile:{}", user_id);
         let _ = self.cache.delete(&cache_key).await;

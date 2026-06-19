@@ -13,7 +13,7 @@ COPY --from=planner /app/recipe.json recipe.json
 RUN cargo chef cook --release --recipe-path recipe.json
 # Copy actual code and build
 COPY . .
-RUN cargo build --release --bin rustom
+RUN cargo build --release --bin banglapay
 
 # Stage 3: Runtime
 FROM alpine:latest AS runtime
@@ -23,10 +23,10 @@ RUN apk add --no-cache \
     ca-certificates
 
 # Copy build artifact from builder
-COPY --from=builder /app/target/release/rustom /app/rustom
+COPY --from=builder /app/target/release/banglapay /app/banglapay
 
 
 EXPOSE 3000
 ENV TZ=Etc/UTC
 
-CMD ["/app/rustom"]
+CMD ["/app/banglapay"]

@@ -165,13 +165,18 @@ where
 #[derive(Clone, Debug, Serialize, Deserialize, sqlx::FromRow)]
 pub struct User {
     /// Unique identifier for user.
+    #[sqlx(try_from = "String")]
     pub id: Uuid,
     /// Email address of user.
     pub email: String,
     /// Full name of the user.
     pub name: String,
+    /// Phone number of user.
+    pub phone: Option<String>,
     /// Password hash stored securely.
     pub password_digest: String,
+    /// API token of the user stored on login.
+    pub api_token: Option<String>,
     /// Role of the user (0 = Admin, 1 = User).
     pub role: i32,
     /// Status of the user (0 = Inactive, 1 = Active).
@@ -202,6 +207,8 @@ pub struct UserRegisterRequestDto {
     pub name: String,
     #[schema(example = "user@example.com")]
     pub email: String,
+    #[schema(example = "01745564706")]
+    pub phone: Option<String>,
     #[schema(example = "SecretPassword123")]
     pub password: String,
     #[serde(default, deserialize_with = "deserialize_role")]
@@ -215,7 +222,9 @@ pub struct UserRegisterRequestDto {
 #[serde(deny_unknown_fields)]
 pub struct UserLoginRequestDto {
     #[schema(example = "user@example.com")]
-    pub email: String,
+    pub email: Option<String>,
+    #[schema(example = "01745564706")]
+    pub phone: Option<String>,
     #[schema(example = "SecretPassword123")]
     pub password: String,
 }
@@ -226,6 +235,7 @@ pub struct UserLoginRequestDto {
 pub struct UserCreateRequestDto {
     pub name: String,
     pub email: String,
+    pub phone: Option<String>,
     pub password: String,
     #[serde(default, deserialize_with = "deserialize_role")]
     pub role: Option<i32>,
@@ -239,6 +249,7 @@ pub struct UserCreateRequestDto {
 pub struct UserUpdateRequestDto {
     pub name: Option<String>,
     pub email: Option<String>,
+    pub phone: Option<String>,
     pub password: Option<String>,
     #[serde(default, deserialize_with = "deserialize_role")]
     pub role: Option<i32>, // Only processed if current user is admin

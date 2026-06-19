@@ -1,8 +1,8 @@
-# Rustom
+# banglapay
 
 A production-ready, highly scalable, and concurrent Rust API boilerplate template.
 
-Rustom is built with **Axum**, leveraging Rust's fearless concurrency and performance to deliver a robust backend architecture. It incorporates best practices such as Domain-Driven Design (DDD), robust authentication, caching, message queues, and auto-generated API documentation.
+banglapay is built with **Axum**, leveraging Rust's fearless concurrency and performance to deliver a robust backend architecture. It incorporates best practices such as Domain-Driven Design (DDD), robust authentication, caching, message queues, and auto-generated API documentation.
 
 ## 🚀 Features
 
@@ -91,8 +91,8 @@ If you prefer to run the Rust application natively on your machine, you must hav
    sqlx migrate run --source db/migrations
    
    # Option 2: Using the DATABASE_URL flag (-D)
-   sqlx database create -D postgres://postgres:postgres@localhost:5432/rustom_test
-   sqlx migrate run --source db/migrations -D postgres://postgres:postgres@localhost:5432/rustom_test
+   sqlx database create -D postgres://postgres:postgres@localhost:5432/banglapay_test
+   sqlx migrate run --source db/migrations -D postgres://postgres:postgres@localhost:5432/banglapay_test
    ```
 
    **For Production Environment:**
@@ -189,7 +189,7 @@ cargo test
 To check for and automatically apply Clippy fixes:
 
 ```bash
-cargo clippy --fix --lib -p rustom --allow-dirty
+cargo clippy --fix --lib -p banglapay --allow-dirty
 ```
 
 ## 📜 License
