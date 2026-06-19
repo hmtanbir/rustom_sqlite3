@@ -38,11 +38,11 @@ impl AppConfig {
         let mut builder = config::Config::builder().add_source(config::Environment::default());
 
         // Construct database URL from SQLITE_DB_PATH env var if available, otherwise default
-        let sqlite_url = std::env::var("DATABASE_URL")
-            .unwrap_or_else(|_| {
-                let db_path = std::env::var("SQLITE_DB_PATH").unwrap_or_else(|_| "db/payment_sync.db".to_string());
-                format!("sqlite://{}", db_path)
-            });
+        let sqlite_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
+            let db_path = std::env::var("SQLITE_DB_PATH")
+                .unwrap_or_else(|_| "db/payment_sync.db".to_string());
+            format!("sqlite://{}", db_path)
+        });
         builder = builder.set_default("database_url", sqlite_url)?;
 
         // Construct Redis URL from individual REDIS_* env vars if available

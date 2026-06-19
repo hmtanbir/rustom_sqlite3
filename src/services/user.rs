@@ -367,11 +367,12 @@ impl UserService {
         }
 
         if let Some(ref phone) = dto.phone {
-            let existing_phone = sqlx::query_as::<_, User>("SELECT * FROM users WHERE phone = ? AND id != ?")
-                .bind(phone)
-                .bind(user_id.to_string())
-                .fetch_optional(&self.db)
-                .await?;
+            let existing_phone =
+                sqlx::query_as::<_, User>("SELECT * FROM users WHERE phone = ? AND id != ?")
+                    .bind(phone)
+                    .bind(user_id.to_string())
+                    .fetch_optional(&self.db)
+                    .await?;
 
             if existing_phone.is_some() {
                 return Err(AppError::Conflict(

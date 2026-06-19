@@ -45,7 +45,8 @@ pub async fn setup_app() -> (Router, SqlitePool) {
     });
 
     let database_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
-        let db_path = std::env::var("SQLITE_TEST_DB_PATH").unwrap_or_else(|_| "db/payment_sync_test.db".to_string());
+        let db_path = std::env::var("SQLITE_TEST_DB_PATH")
+            .unwrap_or_else(|_| "db/payment_sync_test.db".to_string());
         format!("sqlite://{}", db_path)
     });
 

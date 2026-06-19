@@ -58,11 +58,12 @@ async fn test_successful_login() {
     assert!(response_body["data"]["token"].is_string());
     let token = response_body["data"]["token"].as_str().unwrap();
 
-    let stored_token: Option<String> = sqlx::query_scalar("SELECT api_token FROM users WHERE id = ?")
-        .bind(&user_id_str)
-        .fetch_one(&db)
-        .await
-        .unwrap();
+    let stored_token: Option<String> =
+        sqlx::query_scalar("SELECT api_token FROM users WHERE id = ?")
+            .bind(&user_id_str)
+            .fetch_one(&db)
+            .await
+            .unwrap();
     assert_eq!(stored_token, Some(token.to_string()));
 }
 
@@ -250,11 +251,12 @@ async fn test_successful_login_with_phone() {
     assert!(response_body["data"]["token"].is_string());
     let token = response_body["data"]["token"].as_str().unwrap();
 
-    let stored_token: Option<String> = sqlx::query_scalar("SELECT api_token FROM users WHERE id = ?")
-        .bind(&user_id_str)
-        .fetch_one(&db)
-        .await
-        .unwrap();
+    let stored_token: Option<String> =
+        sqlx::query_scalar("SELECT api_token FROM users WHERE id = ?")
+            .bind(&user_id_str)
+            .fetch_one(&db)
+            .await
+            .unwrap();
     assert_eq!(stored_token, Some(token.to_string()));
 }
 

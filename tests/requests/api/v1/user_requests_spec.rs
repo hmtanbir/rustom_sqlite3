@@ -4,9 +4,9 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
+use banglapay::models::user::Claims;
 use chrono::{Duration, Utc};
 use jsonwebtoken::{EncodingKey, Header, encode};
-use banglapay::models::user::Claims;
 use serde_json::{Value, json};
 use tower::Service;
 
@@ -347,10 +347,13 @@ async fn test_update_user_password() {
     assert_eq!(response.status(), StatusCode::OK);
 
     // Verify the password digest has changed in the database
-    let updated_user = sqlx::query!("SELECT password_digest FROM users WHERE id = $1", user_id_str)
-        .fetch_one(&db)
-        .await
-        .unwrap();
+    let updated_user = sqlx::query!(
+        "SELECT password_digest FROM users WHERE id = $1",
+        user_id_str
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
 
     assert_ne!(updated_user.password_digest, initial_hash);
 }
