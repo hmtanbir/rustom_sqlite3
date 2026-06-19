@@ -9,4 +9,3 @@ db/payment_sync_development.db-wal
 db/payment_sync_test.db
 db/payment_sync_test.db-shm
 db/payment_sync_test.db-wal
-src/infrastructure/sqlite.rs
