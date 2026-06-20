@@ -1,18 +1,18 @@
 use axum::Router;
-use sqlx::PgPool;
+use sqlx::SqlitePool;
 use std::sync::Arc;
 
-use rustom::app_state::AppState;
-use rustom::config::AppConfig;
-use rustom::config::routes::create_router;
-use rustom::errors::AppError;
-use rustom::models::job::JobPayload;
-use rustom::services::{DynCacheService, DynQueueService, QueueService, UserService};
+use banglapay::app_state::AppState;
+use banglapay::config::AppConfig;
+use banglapay::config::routes::create_router;
+use banglapay::errors::AppError;
+use banglapay::models::job::JobPayload;
+use banglapay::services::{DynCacheService, DynQueueService, QueueService, UserService};
 
 pub struct MockCache;
 
 #[async_trait::async_trait]
-impl rustom::services::cache::CacheService for MockCache {
+impl banglapay::services::cache::CacheService for MockCache {
     async fn get(&self, _key: &str) -> Result<Option<String>, AppError> {
         Ok(None)
     }
@@ -33,7 +33,7 @@ impl QueueService for MockQueue {
     }
 }
 
-pub async fn setup_app() -> (Router, PgPool) {
+pub async fn setup_app() -> (Router, SqlitePool) {
     // Note: To disable encryption for tests, set API_PAYLOAD_ENCRYPTION_ENABLED=false
     // in the environment running the tests (e.g. in .env.test or CI config).
     // Mutating std::env::set_var here is unsafe in Rust 2024 and causes data races.
@@ -45,12 +45,9 @@ pub async fn setup_app() -> (Router, PgPool) {
     });
 
     let database_url = std::env::var("DATABASE_URL").unwrap_or_else(|_| {
-        let user = std::env::var("POSTGRES_USER").unwrap_or_else(|_| "postgres".to_string());
-        let pass = std::env::var("POSTGRES_PASSWORD").unwrap_or_else(|_| "postgres".to_string());
-        let host = std::env::var("POSTGRES_HOST").unwrap_or_else(|_| "localhost".to_string());
-        let port = std::env::var("POSTGRES_PORT").unwrap_or_else(|_| "5432".to_string());
-        let db_name = std::env::var("POSTGRES_DB").unwrap_or_else(|_| "rustom_test".to_string());
-        format!("postgres://{}:{}@{}:{}/{}", user, pass, host, port, db_name)
+        let db_path = std::env::var("SQLITE_TEST_DB_PATH")
+            .unwrap_or_else(|_| "db/payment_sync_test.db".to_string());
+        format!("sqlite://{}", db_path)
     });
 
     let redis_url = std::env::var("REDIS_URL").unwrap_or_else(|_| {
@@ -88,7 +85,7 @@ pub async fn setup_app() -> (Router, PgPool) {
             .unwrap_or(3600),
     };
 
-    let db = rustom::infrastructure::init_db(&config)
+    let db = banglapay::infrastructure::init_db(&config)
         .await
         .expect("Failed to initialize test DB and run migrations");
 
@@ -103,10 +100,10 @@ pub async fn setup_app() -> (Router, PgPool) {
         )
         .is_ok()
     {
-        sqlx::query!("TRUNCATE TABLE users CASCADE;")
+        sqlx::query("DELETE FROM users;")
             .execute(&db)
             .await
-            .expect("Failed to truncate tables");
+            .expect("Failed to delete users");
     }
 
     let cache_service = Arc::new(MockCache) as DynCacheService;

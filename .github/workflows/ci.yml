@@ -30,16 +30,6 @@ jobs:
     runs-on: ubuntu-latest
 
     services:
-      postgres:
-        image: postgres
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: rustom_test
-        ports:
-          - 5432:5432
-        options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=3
-
       redis:
         image: redis:alpine
         ports:
@@ -71,18 +61,19 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Install sqlx-cli
-        run: cargo install sqlx-cli --no-default-features --features rustls,postgres
+        run: cargo install sqlx-cli --no-default-features --features rustls,sqlite
 
       - name: Prepare test database
         env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/rustom_test
+          DATABASE_URL: sqlite://db/payment_sync_test.db
         run: |
+          mkdir -p db
           sqlx database create
           sqlx migrate run --source db/migrations
 
       - name: Run tests
         env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/rustom_test
+          DATABASE_URL: sqlite://db/payment_sync_test.db
           HOST: 0.0.0.0
           PORT: 3000
           REDIS_URL: redis://localhost:6379/0
@@ -91,3 +82,5 @@ jobs:
           API_PAYLOAD_ENCRYPTION_ENABLED: false
           API_GATEWAY_KEY: api_gateway_key
         run: cargo test
+
+

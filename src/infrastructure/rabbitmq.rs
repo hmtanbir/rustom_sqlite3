@@ -5,7 +5,7 @@ use lapin::{
 };
 
 /// Name of the message queue for processing background tasks.
-pub const JOBS_QUEUE: &str = "rustom_jobs_queue";
+pub const JOBS_QUEUE: &str = "banglapay_jobs_queue";
 
 /// Initialize RabbitMQ connection and channel, declaring the target queue.
 pub async fn init_rabbitmq(config: &AppConfig) -> Result<(Connection, Channel), AppError> {

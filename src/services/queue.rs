@@ -76,7 +76,7 @@ pub fn start_queue_consumer(channel: Channel) {
         let mut consumer = match channel
             .basic_consume(
                 JOBS_QUEUE,
-                "rustom_consumer_tag",
+                "banglapay_consumer_tag",
                 BasicConsumeOptions::default(),
                 FieldTable::default(),
             )

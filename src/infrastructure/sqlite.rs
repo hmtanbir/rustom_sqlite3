@@ -1,16 +1,26 @@
 use crate::config::AppConfig;
 use crate::errors::AppError;
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::{
+    SqlitePool,
+    sqlite::{SqliteConnectOptions, SqlitePoolOptions},
+};
+use std::str::FromStr;
 
-/// Initialize and configure the PostgreSQL connection pool.
+/// Initialize and configure the SQLite connection pool.
 /// Automatically runs pending database migrations upon establishment.
-pub async fn init_db(config: &AppConfig) -> Result<PgPool, AppError> {
-    tracing::info!("Initializing PostgreSQL connection pool...");
+pub async fn init_db(config: &AppConfig) -> Result<SqlitePool, AppError> {
+    tracing::info!("Initializing SQLite connection pool...");
 
-    let pool = PgPoolOptions::new()
+    let options = SqliteConnectOptions::from_str(&config.database_url)
+        .map_err(|e| {
+            AppError::Unexpected(anyhow::anyhow!("Invalid database connection string: {}", e))
+        })?
+        .create_if_missing(true);
+
+    let pool = SqlitePoolOptions::new()
         .max_connections(10)
         .acquire_timeout(std::time::Duration::from_secs(5))
-        .connect(&config.database_url)
+        .connect_with(options)
         .await
         .map_err(AppError::Database)?;
 
@@ -22,7 +32,7 @@ pub async fn init_db(config: &AppConfig) -> Result<PgPool, AppError> {
         .await
         .map_err(|e| AppError::Unexpected(anyhow::anyhow!("Migration failed: {}", e)))?;
 
-    tracing::info!("PostgreSQL database is ready.");
+    tracing::info!("SQLite database is ready.");
 
     // Seed data if the table is empty
     tracing::info!("Checking if seed data is needed...");
